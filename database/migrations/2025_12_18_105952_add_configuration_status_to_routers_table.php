@@ -1,0 +1,23 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('routers', function (Blueprint $table) {
+            $table->boolean('is_configured')->default(false)->after('mikrotik_script');
+            $table->timestamp('configured_at')->nullable()->after('is_configured');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('routers', function (Blueprint $table) {
+            $table->dropColumn(['is_configured', 'configured_at']);
+        });
+    }
+};

@@ -1,0 +1,71 @@
+# Laravel
+/vendor
+/node_modules
+/public/build
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+/bootstrap/cache/*
+!/bootstrap/cache/.gitkeep
+
+# Environment files
+.env
+.env.backup
+.env.production
+.env.local
+.env.*.local
+.env.docker.local
+
+# Logs and cache
+/storage/logs/*
+!/storage/logs/.gitkeep
+/storage/framework/cache/*
+!/storage/framework/cache/.gitkeep
+/storage/framework/sessions/*
+!/storage/framework/sessions/.gitkeep
+/storage/framework/views/*
+!/storage/framework/views/.gitkeep
+/storage/app/*
+!/storage/app/.gitkeep
+!/storage/app/public/
+/storage/app/public/*
+!/storage/app/public/.gitkeep
+
+# Testing
+/.phpunit.cache
+.phpunit.result.cache
+.phpunit.cache
+/coverage
+
+# IDE & Editors
+/.fleet
+/.idea
+/.nova
+/.vscode
+/.zed
+.phpactor.json
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Build tools
+npm-debug.log
+yarn-error.log
+
+# Homestead/Vagrant
+Homestead.json
+Homestead.yaml
+/.vagrant
+
+# Auth
+/auth.json
+
+# Docker (optional overrides)
+docker-compose.override.yml
+
+# Keep packages directory (has published assets)
+!/public/packages/

@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    :root {
+        --primary: 8 82% 48%;
+        --primary-foreground: 0 0% 100%;
+    }
+
+    .dark {
+        --primary: 8 82% 48%;
+        --primary-foreground: 0 0% 100%;
+    }
+}
+
+/* Main content offset for sidebar */
+.main-content {
+    @apply p-4 pt-16 min-h-screen;
+}
+
+@media (min-width: 640px) {
+    .main-content {
+        @apply ml-56;
+    }
+}

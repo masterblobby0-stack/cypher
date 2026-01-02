@@ -1,0 +1,116 @@
+<?php
+
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
+
+/**
+ * Laravel 11 Scheduling Configuration
+ * 
+ * This file defines the scheduled tasks for the application using Laravel's
+ * Schedule facade, which is the recommended approach for Laravel 11.
+ */
+
+// ============================================
+// CUSTOMER MANAGEMENT (Every Minute)
+// ============================================
+
+// Check for expired customers every minute with overlap protection
+Schedule::command('customer:checkexpiry')
+    ->everyMinute()
+    ->withoutOverlapping(60)
+    ->runInBackground();
+
+// Check data limits every minute
+Schedule::command('customer:checkdata')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->runInBackground()
+    ->appendOutputTo(storage_path('logs/data-limits.log'));
+
+// ============================================
+// SPEED & FUP MANAGEMENT (Every 5 Minutes)
+// ============================================
+
+// Process off-peak speed transitions
+Schedule::command('speeds:process-offpeak')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Manage customer speeds
+Schedule::command('customers:manage-speeds')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Process Fair Usage Policy
+Schedule::command('fup:process')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Sync data usage
+Schedule::command('data:sync-usage')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Pre-warm payment gateway settings cache
+Schedule::command('payment:prewarm-cache')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(60)
+    ->appendOutputTo(storage_path('logs/payment-cache.log'));
+
+// ============================================
+// USAGE & DATA SYNC (Every 10 Minutes)
+// ============================================
+
+// Update monthly usage from radacct
+Schedule::command('usage:update-incremental')
+    ->everyTenMinutes()
+    ->withoutOverlapping(60);
+
+// ============================================
+// DAILY TASKS
+// ============================================
+
+// Delete customers expired for more than 1 day - daily at midnight
+Schedule::command('app:customer-expired')
+    ->dailyAt('00:00')
+    ->withoutOverlapping(60);
+
+// Aggregate analytics daily at 1 AM
+Schedule::command('analytics:aggregate')
+    ->dailyAt('01:00')
+    ->withoutOverlapping();
+
+// Update prediction actuals daily at 2 AM
+Schedule::command('analytics:update-actuals')
+    ->dailyAt('02:00')
+    ->withoutOverlapping();
+
+// Send reminder SMS to customers daily at 7 AM 
+Schedule::command('app:customer-reminder')
+    ->dailyAt('07:00')
+    ->withoutOverlapping(60);
+
+// ============================================
+// MAINTENANCE TASKS (Every Few Hours)
+// ============================================
+
+// Clean up stale RADIUS sessions every 4 hours
+Schedule::call(function () {
+    \Illuminate\Support\Facades\DB::table('radacct')
+        ->whereNull('acctstoptime')
+        ->where(function ($query) {
+            $query->where('acctupdatetime', '<', \Illuminate\Support\Facades\DB::raw('DATE_SUB(NOW(), INTERVAL 6 HOUR)'))
+                ->orWhereNull('acctupdatetime');
+        })
+        ->whereNotNull('acctstarttime')
+        ->update([
+            'acctstoptime' => \Illuminate\Support\Facades\DB::raw('COALESCE(acctupdatetime, NOW())'),
+            'acctterminatecause' => 'stale_session_cleanup'
+        ]);
+})->everyFourHours()
+  ->name('cleanup-stale-radius-sessions')
+  ->withoutOverlapping();

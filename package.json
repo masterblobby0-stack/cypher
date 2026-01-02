@@ -1,0 +1,51 @@
+{
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite",
+        "serve": "php artisan serve & vite"
+    },
+    "devDependencies": {
+        "@tailwindcss/aspect-ratio": "^0.4.2",
+        "@tailwindcss/container-queries": "^0.1.1",
+        "@tailwindcss/forms": "^0.5.11",
+        "@tailwindcss/typography": "^0.5.19",
+        "autoprefixer": "^10.4.23",
+        "axios": "^1.8.2",
+        "concurrently": "^9.0.1",
+        "laravel-vite-plugin": "^1.2.0",
+        "postcss": "^8.5.6",
+        "tailwindcss": "^3.4.19",
+        "tailwindcss-animate": "^1.0.7",
+        "tailwindcss-cli": "^0.1.2",
+        "vite": "^6.2.4"
+    },
+    "dependencies": {
+        "@alpinejs/anchor": "^3.15.3",
+        "@alpinejs/collapse": "^3.15.3",
+        "@alpinejs/intersect": "^3.15.3",
+        "alpinejs": "^3.14.9",
+        "flatpickr": "^4.6.13",
+        "flowbite": "^4.0.1",
+        "sweetalert2": "^11.6.13"
+    },
+    "name": "nexpay",
+    "version": "1.0.0",
+    "description": "<p align=\"center\"><a href=\"https://laravel.com\" target=\"_blank\"><img src=\"https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg\" width=\"400\" alt=\"Laravel Logo\"></a></p>",
+    "main": "vite.config.js",
+    "directories": {
+        "test": "tests"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/PalstarKe/Nexpay.git"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "bugs": {
+        "url": "https://github.com/PalstarKe/Nexpay/issues"
+    },
+    "homepage": "https://github.com/PalstarKe/Nexpay#readme"
+}

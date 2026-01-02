@@ -1,0 +1,31 @@
+// Add these to your existing Router model:
+
+// Add to $fillable array:
+'device_id',
+'auth_key',
+'router_arch',
+'router_version',
+'router_board',
+'router_platform',
+'last_seen',
+
+// Add to $casts array:
+'last_seen' => 'datetime',
+
+// Add this relationship method:
+public function tasks(): HasMany
+{
+    return $this->hasMany(RouterTask::class);
+}
+
+// Add this method:
+public function pendingTasks()
+{
+    return $this->tasks()->where('status', 'pending');
+}
+
+// Add this method:
+public function isOnline(): bool
+{
+    return $this->last_seen && $this->last_seen->diffInMinutes(now()) < 2;
+}

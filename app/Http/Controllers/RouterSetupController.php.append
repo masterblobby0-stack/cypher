@@ -1,0 +1,207 @@
+
+    /**
+     * Generate and download the initial setup RSC script
+     */
+    public function downloadInitialSetup($nas)
+    {
+        try {
+            $id = Crypt::decrypt($nas);
+        } catch (\Exception $e) {
+            abort(404, 'Site not found');
+        }
+
+        $nasModel = Nas::findOrFail($id);
+        $router = Router::where('nas_id', $id)->first();
+
+        if (!$router) {
+            abort(404, 'Router not found');
+        }
+
+        // Generate unique device ID and auth key if not exists
+        if (!$router->device_id) {
+            $router->device_id = \Str::uuid()->toString();
+            $router->auth_key = hash('sha256', \Str::random(64));
+            $router->save();
+        }
+
+        $content = $this->generateInitialSetupRsc($router, $nasModel);
+        $filename = "radiax-setup-{$router->id}.rsc";
+
+        return response($content)
+            ->header('Content-Type', 'text/plain')
+            ->header('Content-Disposition', "attachment; filename=\"{$filename}\"");
+    }
+
+    /**
+     * Generate the initial setup RSC script
+     */
+    private function generateInitialSetupRsc(Router $router, Nas $nas): string
+    {
+        $deviceId = $router->device_id;
+        $authKey = $router->auth_key;
+        $wgPrivateKey = $router->wg_client_private_key ?? '';
+        $wgServerPublicKey = $router->wg_server_public_key ?? '';
+        $wgPresharedKey = $router->wg_preshared_key ?? '';
+        $wgClientAddress = $router->wg_client_address ?? '';
+        $wgEndpoint = $router->wg_endpoint ?? 'vpn.radiaxisp.com:9000';
+        
+        $endpointParts = explode(':', $wgEndpoint);
+        $endpointIp = $endpointParts[0];
+        $endpointPort = $endpointParts[1] ?? '9000';
+        
+        $taskUrl = route('api.mikrotik.tasks');
+
+        return <<<RSC
+# ============================================
+# RADIAX INITIAL SETUP SCRIPT
+# Router: {$router->name}
+# Device ID: {$deviceId}
+# Generated: {$this->now()}
+# ============================================
+
+:log info "RADIAX: Starting initial setup..."
+
+# Create admin user
+:do {
+    /user add name=Radiax password="{$router->password}" group=full comment="Radiax Management - DO NOT DELETE"
+} on-error={ :log warning "RADIAX: User may already exist" }
+:delay 500ms
+
+# Setup WireGuard VPN
+:log info "RADIAX: Setting up WireGuard VPN..."
+:do { /interface wireguard add name=wg-radiax listen-port=13231 private-key="{$wgPrivateKey}" comment="Radiax VPN - DO NOT DELETE" } on-error={}
+:delay 500ms
+:do { /interface wireguard peers add interface=wg-radiax public-key="{$wgServerPublicKey}" preshared-key="{$wgPresharedKey}" endpoint-address={$endpointIp} endpoint-port={$endpointPort} allowed-address=0.0.0.0/0 persistent-keepalive=25s comment="Radiax VPN Server - DO NOT DELETE" } on-error={}
+:delay 500ms
+:do { /ip address add address={$wgClientAddress}/24 interface=wg-radiax comment="Radiax VPN Address - DO NOT DELETE" } on-error={}
+:delay 500ms
+:do { /ip route add dst-address=10.7.0.0/24 gateway=wg-radiax comment="Radiax VPN Route - DO NOT DELETE" } on-error={}
+:delay 500ms
+
+# Firewall rules
+:do { /ip firewall filter add chain=input action=accept protocol=udp dst-port=13231 comment="Allow WireGuard - Radiax" place-before=0 } on-error={}
+:do { /ip firewall filter add chain=input action=accept protocol=tcp in-interface=wg-radiax comment="Radiax - Allow VPN TCP" place-before=0 } on-error={}
+:do { /ip firewall filter add chain=input action=accept protocol=udp in-interface=wg-radiax comment="Radiax - Allow VPN UDP" place-before=0 } on-error={}
+:delay 500ms
+
+# DNS
+/ip dns set servers=8.8.8.8,8.8.4.4 allow-remote-requests=yes
+
+:log info "RADIAX: Setting up task system..."
+
+# Remove existing
+:do { /system script remove [find name="radiax"] } on-error={}
+:do { /system scheduler remove [find name="radiax"] } on-error={}
+:delay 500ms
+
+# Create task script
+/system script add name=radiax dont-require-permissions=yes source="
+:local arch [/system resource get architecture-name]
+:local version [/system resource get version]
+:local board [/system resource get board-name]
+:local platform [/system resource get platform]
+:local deviceId \\"{$deviceId}\\"
+:local authKey \\"{$authKey}\\"
+
+:local postData \\"{\\\\\\"device_id\\\\\\":\\\\\\"\\\$deviceId\\\\\\",\\\\\\"auth_key\\\\\\":\\\\\\"\\\$authKey\\\\\\",\\\\\\"arch\\\\\\":\\\\\\"\\\$arch\\\\\\",\\\\\\"version\\\\\\":\\\\\\"\\\$version\\\\\\",\\\\\\"board\\\\\\":\\\\\\"\\\$board\\\\\\",\\\\\\"platform\\\\\\":\\\\\\"\\\$platform\\\\\\"}\\"
+
+:do {
+    /tool fetch http-method=post http-header-field=\\"Content-Type: application/json\\" http-data=\\\$postData dst-path=\\"radiax-task.rsc\\" keep-result=yes url=\\"{$taskUrl}\\"
+    :delay 1s
+    /import file-name=radiax-task.rsc
+    /file remove radiax-task.rsc
+    :log info \\"RADIAX: Task check completed\\"
+} on-error={
+    :log warning \\"RADIAX: Could not fetch tasks\\"
+}
+"
+
+# Scheduler - every 30 seconds
+/system scheduler add name=radiax interval=30s on-event="/system script run radiax" start-time=startup comment="Radiax Task Scheduler - DO NOT DELETE"
+
+:log info "RADIAX: Initial setup complete!"
+:delay 2s
+/system script run radiax
+RSC;
+    }
+
+    /**
+     * Queue configuration tasks
+     */
+    public function queueConfiguration(Request \$request, \$nas)
+    {
+        try {
+            \$id = Crypt::decrypt(\$nas);
+        } catch (\Exception \$e) {
+            return response()->json(['success' => false, 'message' => 'Invalid site ID']);
+        }
+
+        \$router = Router::where('nas_id', \$id)->first();
+        if (!\$router) {
+            return response()->json(['success' => false, 'message' => 'Router not found']);
+        }
+
+        // Clear pending tasks
+        RouterTask::where('router_id', \$router->id)->where('status', 'pending')->delete();
+
+        // Create full setup task
+        \$task = RouterTask::create([
+            'router_id' => \$router->id,
+            'type' => RouterTask::TYPE_FULL_SETUP,
+            'data' => [
+                'bridge_name' => \$request->input('bridge_name', self::BRIDGE_NAME),
+                'bridge_ports' => \$request->input('bridge_ports', []),
+                'wan_port' => \$request->input('wan_port'),
+                'enable_pppoe' => \$request->input('enable_pppoe', true),
+                'enable_hotspot' => \$request->input('enable_hotspot', false),
+            ],
+            'status' => RouterTask::STATUS_PENDING,
+            'priority' => 10,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Configuration task queued. Router will pick it up within 30 seconds.',
+            'task_id' => \$task->id,
+        ]);
+    }
+
+    /**
+     * Get task status
+     */
+    public function getTaskStatus(\$nas)
+    {
+        try {
+            \$id = Crypt::decrypt(\$nas);
+        } catch (\Exception \$e) {
+            return response()->json(['success' => false, 'message' => 'Invalid site ID']);
+        }
+
+        \$router = Router::where('nas_id', \$id)->first();
+        if (!\$router) {
+            return response()->json(['success' => false, 'message' => 'Router not found']);
+        }
+
+        \$tasks = RouterTask::where('router_id', \$router->id)
+            ->orderBy('created_at', 'desc')
+            ->take(10)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'router_online' => \$router->isOnline(),
+                'last_seen' => \$router->last_seen?->diffForHumans(),
+                'pending_tasks' => \$tasks->where('status', 'pending')->count(),
+                'processing_tasks' => \$tasks->where('status', 'processing')->count(),
+                'tasks' => \$tasks->map(fn(\$t) => [
+                    'id' => \$t->id,
+                    'type' => \$t->type_name,
+                    'status' => \$t->status,
+                    'error' => \$t->error_message,
+                    'created_at' => \$t->created_at->diffForHumans(),
+                    'completed_at' => \$t->completed_at?->diffForHumans(),
+                ]),
+            ],
+        ]);
+    }
